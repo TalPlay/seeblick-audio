@@ -36,6 +36,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.card.play .wave i{animation:none;height:18px}}
 .txt{font:16px/1.6 "Special Elite","Courier New",monospace;color:#eadfe2;background:#180b10;border-left:3px solid var(--wine);padding:12px 14px;margin:12px 0 0;display:none}
 .card.show .txt{display:block}
+.warn{color:var(--tag);margin:10px 0 0;font-size:15px}
 .note{color:var(--mute);font-size:15px;margin-top:28px}
 </style>
 </head>
@@ -81,19 +82,27 @@ const F=/anna|helena|petra|katja|hedda|marlene|vicki|sabine|female|frau|eva|juli
 const M=/markus|yannick|stefan|hans|conrad|daniel|male|mann|martin|florian|jonas|killian|reed|eddy|grandpa/i;
 function pick(g){const re=g==='f'?F:M;return voices.find(v=>re.test(v.name))||voices[0]||null}
 let cur=null;
-function stop(){try{S&&S.cancel()}catch(e){}document.querySelectorAll('.card.play').forEach(c=>{c.classList.remove('play');c.querySelector('[data-play]').textContent='Abspielen'});cur=null}
-list.addEventListener('click',e=>{
+let stop=function(){try{S&&S.cancel()}catch(e){}document.querySelectorAll('.card.play').forEach(c=>{c.classList.remove('play');c.querySelector('[data-play]').textContent='Abspielen'});cur=null}
+const A=new Audio();let hasFile={};
+async function tryFile(id){if(id in hasFile)return hasFile[id];try{const r=await fetch('audio/'+id+'.m4a',{method:'HEAD'});hasFile[id]=r.ok}catch(e){hasFile[id]=false}return hasFile[id]}
+A.onended=()=>stop();
+const _stop=stop;stop=function(){try{A.pause()}catch(e){}_stop()};
+list.addEventListener('click',async e=>{
 const b=e.target.closest('button');if(!b)return;
 if(b.dataset.txt){const c=document.getElementById(b.dataset.txt);c.classList.toggle('show');b.textContent=c.classList.contains('show')?'Protokoll ausblenden':'Protokoll lesen';return}
 const id=b.dataset.play,p=P.find(x=>x.id===id),card=document.getElementById(id);
 if(cur===id){stop();return}
 stop();
-if(!S){card.classList.add('show');return}
+cur=id;card.classList.add('play');b.textContent='Stopp';
+A.src='audio/'+id+'.m4a';
+try{await A.play();return}catch(err){}
+if(cur!==id)return;
+if(!S){stop();card.classList.add('show');note(card,'Dieser Browser kann nicht vorlesen. Öffne die Seite in Safari oder Chrome, oder lies das Protokoll.');return}
 const u=new SpeechSynthesisUtterance(p.t);u.lang='de-DE';u.pitch=p.pitch;u.rate=p.rate;const v=pick(p.v);if(v)u.voice=v;
 u.onend=u.onerror=()=>{if(cur===id)stop()};
-cur=id;card.classList.add('play');b.textContent='Stopp';
-try{S.speak(u)}catch(err){stop();card.classList.add('show')}
+try{S.cancel();S.speak(u)}catch(err){stop();card.classList.add('show')}
 });
+function note(card,t){let n=card.querySelector('.warn');if(!n){n=document.createElement('p');n.className='warn';card.querySelector('.txt').before(n)}n.textContent=t}
 function focusHash(){const h=location.hash.slice(1);document.querySelectorAll('.card').forEach(c=>c.classList.toggle('on',c.id===h));const c=h&&document.getElementById(h);if(c)c.scrollIntoView({block:'start'})}
 addEventListener('hashchange',focusHash);focusHash();
 }
